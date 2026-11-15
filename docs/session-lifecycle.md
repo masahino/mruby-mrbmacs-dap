@@ -137,6 +137,26 @@ For example, debugpy finalizes its session and expects the client to disconnect.
 Other adapters may continue accepting requests. Accepting a request does not,
 by itself, guarantee that all per-target adapter state has been reset.
 
+## Ending the session
+
+The DAP mode maps its commands to the requests of the specification and keeps the
+frontend-only conveniences apart from them:
+
+| command | DAP | behavior |
+|---|---|---|
+| `disconnect` | `disconnect` | Ends the session; the adapter shuts itself down. By default it terminates a debuggee it launched and leaves one it attached to. |
+| `detach` | `disconnect` with `terminateDebuggee: false` | Frontend alias. Requires the `supportTerminateDebuggee` capability. |
+| `terminate` | `terminate` | Asks the debuggee to shut down gracefully; the session goes on. Requires `supportsTerminateRequest`. |
+| `quit`, `exit` | none (the Stop of an IDE) | `terminate` first when the adapter supports it, then `disconnect`; then the adapter is stopped and the client is released. |
+
+The adapter may close the connection before it answers `disconnect`. That counts as
+disconnected, and the log records `EOF before the disconnect response`. A failed or
+timed out `disconnect` is reported and the adapter is stopped anyway.
+
+`quit` followed by `dap` gives a fresh adapter session, which avoids the stale state
+of a relaunch on the same connection described below. The DAP proxy exits after it has
+forwarded the `disconnect` response, and when the adapter closes the connection.
+
 ## Relaunch after termination
 
 Current `lldb-dap` accepts another `launch` request on the same connection after
