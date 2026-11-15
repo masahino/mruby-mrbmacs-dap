@@ -21,8 +21,11 @@ module Mrbmacs
       'evaluate' => [:dap_evaluate, 'Evaluate an expression', nil],
       'modules' => [:dap_modules, 'Show modules', nil],
       'show' => [:dap_show, 'Show DAP information', :suggest_show_completion],
-      'terminate' => [:dap_terminate, 'Terminate the debuggee', nil],
-      'disconnect' => [:dap_disconnect, 'Disconnect the debug adapter', nil],
+      'terminate' => [:dap_terminate, 'Ask the debuggee to terminate (the session goes on)', nil],
+      'disconnect' => [:dap_disconnect, 'End the session (launch: terminate the debuggee, attach: detach)', nil],
+      'detach' => [:dap_detach, 'End the session without terminating the debuggee', nil],
+      'quit' => [:dap_quit, 'End the debug session (Stop)', nil],
+      'exit' => [:dap_quit, 'End the debug session (Stop)', nil],
       'restart' => [:dap_restart, 'Restart the current debug session', nil],
       'help' => [:dap_help, 'Show command help', nil]
     }.freeze

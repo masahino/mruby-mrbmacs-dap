@@ -12,13 +12,29 @@ module Mrbmacs
   end
 
   class DapTestClient
-    attr_accessor :adapter_capabilities, :message, :stack_trace_response, :on_timeout, :on_pending
+    attr_accessor :adapter_capabilities, :message, :stack_trace_response, :on_timeout, :on_pending,
+                  :responses, :eof_commands
     attr_reader :calls, :source_breakpoints
 
     def initialize
       @adapter_capabilities = {}
       @calls = []
       @source_breakpoints = {}
+      @responses = {}
+      @eof_commands = []
+    end
+
+    # a synchronous request: the response of the command comes from responses, EOF from eof_commands
+    def send_request(command, arguments = {})
+      @calls << [:send_request, command, arguments]
+      raise EOFError if @eof_commands.include?(command)
+
+      response = @responses[command] || { 'success' => true }
+      yield response if block_given?
+    end
+
+    def terminate
+      @calls << [:terminate]
     end
 
     def launch(arguments)

@@ -150,7 +150,25 @@ module Mrbmacs
       end
     end
 
+    def dap_no_session?
+      return false unless @dap_client.nil?
+
+      dap_output 'no debug session (start with dap)'
+      true
+    end
+
+    def dap_capability?(name)
+      !@dap_client.nil? && @dap_client.adapter_capabilities[name] == true
+    end
+
+    # The terminate request: asks the debuggee to shut down. The session goes on until disconnect.
     def dap_terminate(_args = [])
+      return if dap_no_session?
+
+      unless dap_capability?('supportsTerminateRequest')
+        dap_output 'terminate is not supported by the debug adapter (use disconnect or quit)'
+        return
+      end
       @dap_client.terminate
     end
 
@@ -158,8 +176,56 @@ module Mrbmacs
       dap_output 'Not implemented'
     end
 
+    # The disconnect request ends the session. By default the adapter terminates a debuggee it has
+    # launched and leaves one it has attached to.
     def dap_disconnect(_args = [])
-      dap_output 'Not implemented'
+      return if dap_no_session?
+
+      dap_end_session({})
+    end
+
+    # Not a DAP request: disconnect and leave the debuggee running (terminateDebuggee: false).
+    def dap_detach(_args = [])
+      return if dap_no_session?
+
+      unless dap_capability?('supportTerminateDebuggee')
+        dap_output 'detach is not supported by the debug adapter (supportTerminateDebuggee)'
+        return
+      end
+      dap_end_session({ 'terminateDebuggee' => false })
+    end
+
+    # Not a DAP request: Stop of the session. A graceful terminate first when the adapter supports it,
+    # then disconnect, which leaves an attached debuggee alone.
+    def dap_quit(_args = [])
+      return if dap_no_session?
+
+      dap_request_graceful_terminate if dap_capability?('supportsTerminateRequest')
+      dap_end_session({})
+    end
+
+    def dap_request_graceful_terminate
+      @dap_client.send_request('terminate', {}) do |response|
+        @logger.info "terminate: #{response['success'] == false ? response['message'] : 'accepted'}"
+      end
+    rescue EOFError
+      @logger.info 'EOF before the terminate response'
+    end
+
+    # The adapter shuts itself down after the disconnect, so it may close the connection before the
+    # response arrives: that counts as disconnected too.
+    def dap_end_session(arguments)
+      done = false
+      begin
+        @dap_client.send_request('disconnect', arguments) do |response|
+          done = true
+          dap_output(response['success'] == false ? "[Disconnect] #{response['message']}" : '[Disconnected]')
+        end
+      rescue EOFError
+        @logger.info 'EOF before the disconnect response'
+      end
+      dap_output '[Disconnected]' unless done
+      dap_stop_adapter
     end
 
     def dap_help(_args = [])
