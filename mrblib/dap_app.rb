@@ -15,6 +15,7 @@ module Mrbmacs
       dap_config = @config.ext['dap'][@dap_lang]
       @dap_client = @ext.data['dap'][@dap_lang]
       @dap_client.add_adapter_args(target) if target != ''
+      dap_setup_client_callbacks
       @dap_last_event = ''
       @dap_last_command = nil
       @dap_breakpoints = {}
@@ -87,15 +88,31 @@ module Mrbmacs
       @current_buffer.additional_info = "#{@dap_lang}:#{@dap_last_event}"
     end
 
+    # A request that waits for its response gives up after a while, and what it received in the
+    # meantime (events, other responses) is handed over once the request has finished.
+    def dap_setup_client_callbacks
+      @dap_client.on_timeout = lambda { |command, seconds|
+        dap_output "[Timeout] #{command} (#{seconds}s)"
+      }
+      @dap_client.on_pending = lambda { |message|
+        dap_process_message(message)
+      }
+    end
+
+    # Reads what has arrived without waiting: nil means a message is still on its way.
     def dap_read_message(_io)
       begin
-        message = @dap_client.wait_message
+        message = @dap_client.poll_message
       rescue EOFError
         dap_stop_adapter
         return
       end
       return if message.nil?
 
+      dap_process_message(message)
+    end
+
+    def dap_process_message(message)
       # dap_output Time.now.to_s
       @logger.info JSON.generate(message)
       case message['type']

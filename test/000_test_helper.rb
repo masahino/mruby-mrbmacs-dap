@@ -12,7 +12,7 @@ module Mrbmacs
   end
 
   class DapTestClient
-    attr_accessor :adapter_capabilities, :message, :stack_trace_response
+    attr_accessor :adapter_capabilities, :message, :stack_trace_response, :on_timeout, :on_pending
     attr_reader :calls, :source_breakpoints
 
     def initialize
@@ -49,6 +49,10 @@ module Mrbmacs
     def stackTrace(arguments)
       @calls << [:stackTrace, arguments]
       yield @stack_trace_response
+    end
+
+    def poll_message
+      @message
     end
 
     def wait_message

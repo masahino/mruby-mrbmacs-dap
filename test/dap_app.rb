@@ -59,9 +59,44 @@ end
 
 assert('dap_read_message stops the adapter after EOF') do
   app, client = setup_dap_test_application
-  client.define_singleton_method(:wait_message) { raise EOFError }
+  client.define_singleton_method(:poll_message) { raise EOFError }
 
   app.dap_read_message(nil)
 
   assert_equal 1, app.stop_count
+end
+
+assert('dap_read_message does not dispatch while a message is still arriving') do
+  app = Mrbmacs::DapReadMessageTestApplication.new
+  client = Mrbmacs::DapTestClient.new
+  client.message = nil
+  app.dap_client = client
+
+  app.dap_read_message(nil)
+
+  assert_nil app.response
+  assert_nil app.event
+  assert_equal 0, app.stop_count
+end
+
+assert('dap_setup_client_callbacks shows a timeout') do
+  app, client = setup_dap_test_application
+  app.dap_setup_client_callbacks
+
+  client.on_timeout.call('stackTrace', 5)
+
+  assert_equal ['[Timeout] stackTrace (5s)'], app.outputs
+end
+
+assert('dap_setup_client_callbacks hands the kept messages over to the dispatch') do
+  app = Mrbmacs::DapReadMessageTestApplication.new
+  client = Mrbmacs::DapTestClient.new
+  app.dap_client = client
+  app.dap_setup_client_callbacks
+
+  client.on_pending.call({ 'type' => 'event', 'event' => 'stopped', 'body' => { 'threadId' => 1 } })
+  client.on_pending.call({ 'type' => 'response', 'request_seq' => 2, 'command' => 'x', 'success' => true })
+
+  assert_equal ['stopped', { 'threadId' => 1 }], app.event
+  assert_equal 2, app.response['request_seq']
 end
