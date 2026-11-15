@@ -105,3 +105,30 @@ assert('stopped does not display a frame after a failed stackTrace') do
   assert_nil app.shown_position
   assert_equal [], app.outputs
 end
+
+assert('the arrow of the current position goes when the debuggee exits') do
+  app = Mrbmacs::DapClearCountApplication.new
+  app.dap_client = Mrbmacs::DapTestClient.new
+
+  app.dap_process_event('exited', { 'exitCode' => 0 })
+
+  assert_equal 1, app.clear_count
+end
+
+assert('the arrow of the current position goes when debugging terminates') do
+  app = Mrbmacs::DapClearCountApplication.new
+  app.dap_client = Mrbmacs::DapTestClient.new
+
+  app.dap_process_event('terminated', {})
+
+  assert_equal 1, app.clear_count
+end
+
+assert('the arrow of the current position stays for other events') do
+  app = Mrbmacs::DapClearCountApplication.new
+  app.dap_client = Mrbmacs::DapTestClient.new
+
+  app.dap_process_event('output', { 'category' => 'console', 'output' => 'x' })
+
+  assert_nil app.clear_count
+end

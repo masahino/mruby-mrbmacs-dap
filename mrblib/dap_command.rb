@@ -46,10 +46,7 @@ module Mrbmacs
     end
 
     def dap_command(command)
-      @frame.edit_win_list.each do |win|
-        win.sci.sci_marker_delete_all(Mrbmacs::MARKERN_CURRENT)
-        win.refresh
-      end
+      dap_clear_current_position
       @dap_client.send_request(command, { 'threadId' => @dap_thread_id })
     end
 

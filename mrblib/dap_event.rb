@@ -50,8 +50,10 @@ module Mrbmacs
       when 'continued'
         @logger.info "[Continued] threadId = #{body['threadId']}"
       when 'exited'
+        dap_clear_current_position
         dap_output "[Exited] exit code = #{body['exitCode']}"
       when 'terminated'
+        dap_clear_current_position
         dap_output '[Terminated]'
         # dap_stop_adapter
       when 'breakpoint'

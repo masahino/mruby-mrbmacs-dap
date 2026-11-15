@@ -125,12 +125,21 @@ module Mrbmacs
       end
     end
 
-    def dap_show_current_pos(path, line)
-      return if path.nil?
+    # The arrow of the current position: it shows where the debuggee is stopped, so it goes when
+    # the debuggee runs on and when the session or the debuggee ends.
+    def dap_clear_current_position
+      return if @frame.nil?
 
       @frame.edit_win_list.each do |win|
         win.sci.sci_marker_delete_all(Mrbmacs::MARKERN_CURRENT)
+        win.refresh
       end
+    end
+
+    def dap_show_current_pos(path, line)
+      return if path.nil?
+
+      dap_clear_current_position
       split_window if @frame.edit_win_list.size == 1
       other_window
       find_file(path)
@@ -171,6 +180,7 @@ module Mrbmacs
     end
 
     def dap_stop_adapter
+      dap_clear_current_position
       del_io_read_event(@dap_client.io)
       @dap_client.stop_adapter unless @dap_client.nil?
       @dap_client = nil

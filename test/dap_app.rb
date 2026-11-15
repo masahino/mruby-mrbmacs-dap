@@ -100,3 +100,38 @@ assert('dap_setup_client_callbacks hands the kept messages over to the dispatch'
   assert_equal ['stopped', { 'threadId' => 1 }], app.event
   assert_equal 2, app.response['request_seq']
 end
+
+assert('dap_clear_current_position removes the arrow from every edit window') do
+  first = DapMarkerWindowForTest.new
+  second = DapMarkerWindowForTest.new
+  app = Mrbmacs::DapTestApplication.new
+  app.frame = DapMarkerFrameForTest.new(first, second)
+
+  app.dap_clear_current_position
+
+  assert_equal [Mrbmacs::MARKERN_CURRENT], first.deleted_markers
+  assert_equal [Mrbmacs::MARKERN_CURRENT], second.deleted_markers
+  assert_equal 1, first.refresh_count
+  assert_equal 1, second.refresh_count
+end
+
+assert('dap_clear_current_position does nothing without a frame') do
+  app = Mrbmacs::DapTestApplication.new
+
+  assert_nil app.dap_clear_current_position
+end
+
+assert('dap_stop_adapter clears the arrow before it releases the client') do
+  app = Mrbmacs::DapStopAdapterTestApplication.new
+  client = Mrbmacs::DapTestClient.new
+  io = Object.new
+  client.io = io
+  app.dap_client = client
+
+  app.dap_stop_adapter
+
+  assert_equal [:clear, :del_io], app.order
+  assert_same io, app.deleted_io
+  assert_equal [[:stop_adapter]], client.calls
+  assert_nil app.dap_client
+end

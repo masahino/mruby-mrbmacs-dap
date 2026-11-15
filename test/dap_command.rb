@@ -199,3 +199,14 @@ assert('quit, exit and detach are DAP mode commands') do
   assert_equal :dap_detach, Mrbmacs::DapMode.dap_method('detach')
   assert_equal :dap_disconnect, Mrbmacs::DapMode.dap_method('disconnect')
 end
+
+assert('stepping clears the arrow of the current position') do
+  app = Mrbmacs::DapClearCountApplication.new
+  client = Mrbmacs::DapTestClient.new
+  app.dap_client = client
+
+  app.dap_next
+
+  assert_equal 1, app.clear_count
+  assert_equal [[:send_request, 'next', { 'threadId' => nil }]], client.calls
+end
