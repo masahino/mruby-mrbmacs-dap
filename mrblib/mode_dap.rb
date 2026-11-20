@@ -30,6 +30,10 @@ module Mrbmacs
       'help' => [:dap_help, 'Show command help', nil]
     }.freeze
 
+    # Every command needs a debug session except the ones listed here.
+    SESSIONLESS_COMMANDS = %w[help].freeze
+    NO_SESSION_MESSAGE = 'no debug session (start with M-x dap)'.freeze
+
     def initialize
       super
       @name = 'dap'
@@ -79,6 +83,21 @@ module Mrbmacs
       DapMode.command_info(input, 0)
     end
 
+    # The command an input stands for (it may be an abbreviation), nil for an unknown one.
+    def self.command_name(input)
+      return input if DAP_COMMAND_MAP.key?(input)
+
+      DAP_COMMAND_MAP.each_key do |command|
+        return command if command.start_with?(input)
+      end
+      nil
+    end
+
+    def self.requires_session?(input)
+      name = command_name(input)
+      !name.nil? && !SESSIONLESS_COMMANDS.include?(name)
+    end
+
     def self.candidates_arg(input)
       completion_method = command_info(input[0], input.size)
       return if completion_method.nil?
@@ -118,18 +137,27 @@ module Mrbmacs
       @frame.view_win.sci_newline
 
       command = @dap_last_command if command[0].nil? && !@dap_last_command.nil?
-      unless command[0].nil? # || @dap_client.nil?
-        dap_method = DapMode.dap_method(command[0])
-        if !dap_method.nil?
-          send(dap_method, command[1..])
-        elsif @dap_client.respond_to?(command[0])
-          @dap_client.send('send_request', command[0])
-        else
-          dap_output 'unknown command'
-        end
-      end
+      dap_run_command(command)
       @dap_last_command = command
       dap_prompt
+    end
+
+    # Runs one command line. A command that needs a session reports the missing session instead.
+    def dap_run_command(command)
+      return if command[0].nil?
+
+      dap_method = DapMode.dap_method(command[0])
+      if !dap_method.nil?
+        if @dap_client.nil? && DapMode.requires_session?(command[0])
+          dap_output DapMode::NO_SESSION_MESSAGE
+        else
+          send(dap_method, command[1..])
+        end
+      elsif @dap_client.respond_to?(command[0])
+        @dap_client.send('send_request', command[0])
+      else
+        dap_output 'unknown command'
+      end
     end
   end
 end

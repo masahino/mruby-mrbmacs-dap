@@ -150,7 +150,7 @@ module Mrbmacs
     def dap_no_session?
       return false unless @dap_client.nil?
 
-      dap_output 'no debug session (start with dap)'
+      dap_output DapMode::NO_SESSION_MESSAGE
       true
     end
 
@@ -223,6 +223,7 @@ module Mrbmacs
       end
       dap_output '[Disconnected]' unless done
       dap_stop_adapter
+      dap_session_ended('[Session ended]')
     end
 
     def dap_help(_args = [])

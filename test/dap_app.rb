@@ -64,6 +64,8 @@ assert('dap_read_message stops the adapter after EOF') do
   app.dap_read_message(nil)
 
   assert_equal 1, app.stop_count
+  assert_equal ['[Adapter exited] start a new session with M-x dap'], app.outputs
+  assert_equal 1, app.prompt_count
 end
 
 assert('dap_read_message does not dispatch while a message is still arriving') do
@@ -134,4 +136,75 @@ assert('dap_stop_adapter clears the arrow before it releases the client') do
   assert_same io, app.deleted_io
   assert_equal [[:stop_adapter]], client.calls
   assert_nil app.dap_client
+end
+
+assert('dap_session_ended keeps the session as a record, says how to start the next one and shows the prompt') do
+  app = Mrbmacs::DapTestApplication.new
+
+  app.dap_session_ended('[Session ended]')
+
+  assert_equal ['[Session ended] start a new session with M-x dap'], app.outputs
+  assert_equal 1, app.prompt_count
+end
+
+assert('dap_prompt shows the prompt and the status of the session') do
+  app = Mrbmacs::DapPromptTestApplication.new
+  app.dap_client = Mrbmacs::DapTestClient.new
+  app.dap_last_event = 'stopped'
+
+  app.dap_prompt
+
+  assert_equal 1, app.inserted_count
+  assert_equal ['stopped'], app.statuses
+end
+
+assert('dap_prompt stays after the session has ended and the mode line says ended') do
+  app = Mrbmacs::DapPromptTestApplication.new
+  app.dap_last_event = 'stopped'
+
+  app.dap_prompt
+
+  assert_equal 1, app.inserted_count
+  assert_equal ['ended'], app.statuses
+end
+
+assert('dap_stop_adapter works without a client') do
+  app = Mrbmacs::DapStopAdapterTestApplication.new
+
+  app.dap_stop_adapter
+
+  assert_equal [:clear], app.order
+  assert_nil app.dap_client
+end
+
+assert('dap_stop_adapter does not detach an IO the client never had') do
+  app = Mrbmacs::DapStopAdapterTestApplication.new
+  client = Mrbmacs::DapTestClient.new
+  app.dap_client = client
+
+  app.dap_stop_adapter
+
+  assert_equal [:clear], app.order
+  assert_equal [[:stop_adapter]], client.calls
+  assert_nil app.dap_client
+end
+
+assert('dap_session_separator starts a new session in a buffer that holds an earlier one') do
+  app = Mrbmacs::DapTestApplication.new
+  app.instance_variable_set(:@dap_lang, 'mruby')
+  app.buffer_list = [Mrbmacs::Buffer.new('*dap*')]
+
+  app.dap_session_separator
+
+  assert_equal ['--- new session (mruby) ---'], app.outputs
+end
+
+assert('dap_session_separator is not needed for the first session') do
+  app = Mrbmacs::DapTestApplication.new
+  app.instance_variable_set(:@dap_lang, 'mruby')
+  app.buffer_list = [Mrbmacs::Buffer.new('main.rb')]
+
+  app.dap_session_separator
+
+  assert_equal [], app.outputs
 end

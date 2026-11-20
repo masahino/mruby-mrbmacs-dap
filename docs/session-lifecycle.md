@@ -153,7 +153,17 @@ The adapter may close the connection before it answers `disconnect`. That counts
 disconnected, and the log records `EOF before the disconnect response`. A failed or
 timed out `disconnect` is reported and the adapter is stopped anyway.
 
-`quit` followed by `dap` gives a fresh adapter session, which avoids the stale state
+When the session ends, by `disconnect`, `detach`, `quit` or because the adapter closed the
+connection, the `*dap*` buffer is kept as a record. It gets a last line
+(`[Session ended] start a new session with M-x dap`, or `[Adapter exited] ...` when the adapter
+went away by itself), the prompt stays and the mode line shows `<type>:ended`.
+Without a session every command that needs one answers
+`no debug session (start with M-x dap)`; only the commands listed in
+`DapMode::SESSIONLESS_COMMANDS` (`help`) run, and an unknown command still answers
+`unknown command`. A new session in the same buffer starts with a separator line
+(`--- new session (<type>) ---`).
+
+`quit` followed by `M-x dap` gives a fresh adapter session, which avoids the stale state
 of a relaunch on the same connection described below. The DAP proxy exits after it has
 forwarded the `disconnect` response, and when the adapter closes the connection.
 

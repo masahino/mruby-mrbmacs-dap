@@ -88,7 +88,7 @@ assert('dap_disconnect sends a plain disconnect and ends the session') do
   app.dap_disconnect
 
   assert_equal [[:send_request, 'disconnect', {}]], client.calls
-  assert_equal ['[Disconnected]'], app.outputs
+  assert_equal ['[Disconnected]', '[Session ended] start a new session with M-x dap'], app.outputs
   assert_equal 1, app.stop_count
 end
 
@@ -99,7 +99,7 @@ assert('dap_detach disconnects without terminating the debuggee') do
   app.dap_detach
 
   assert_equal [[:send_request, 'disconnect', { 'terminateDebuggee' => false }]], client.calls
-  assert_equal ['[Disconnected]'], app.outputs
+  assert_equal ['[Disconnected]', '[Session ended] start a new session with M-x dap'], app.outputs
   assert_equal 1, app.stop_count
 end
 
@@ -148,7 +148,7 @@ assert('dap_quit terminates gracefully before it disconnects') do
   app.dap_quit
 
   assert_equal [[:send_request, 'terminate', {}], [:send_request, 'disconnect', {}]], client.calls
-  assert_equal ['[Disconnected]'], app.outputs
+  assert_equal ['[Disconnected]', '[Session ended] start a new session with M-x dap'], app.outputs
   assert_equal 1, app.stop_count
 end
 
@@ -169,7 +169,7 @@ assert('dap_disconnect counts an EOF before the response as disconnected and log
 
   app.dap_disconnect
 
-  assert_equal ['[Disconnected]'], app.outputs
+  assert_equal ['[Disconnected]', '[Session ended] start a new session with M-x dap'], app.outputs
   assert_include app.logger.messages, 'EOF before the disconnect response'
   assert_equal 1, app.stop_count
 end
@@ -180,7 +180,7 @@ assert('dap_disconnect reports a failed response and still stops the adapter') d
 
   app.dap_disconnect
 
-  assert_equal ['[Disconnect] timeout'], app.outputs
+  assert_equal ['[Disconnect] timeout', '[Session ended] start a new session with M-x dap'], app.outputs
   assert_equal 1, app.stop_count
 end
 
@@ -189,7 +189,7 @@ assert('the session commands explain that there is no session') do
 
   %i[dap_disconnect dap_detach dap_quit dap_terminate].each { |command| app.__send__(command) }
 
-  assert_equal ['no debug session (start with dap)'] * 4, app.outputs
+  assert_equal ['no debug session (start with M-x dap)'] * 4, app.outputs
   assert_equal 0, app.stop_count
 end
 

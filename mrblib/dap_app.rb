@@ -14,6 +14,7 @@ module Mrbmacs
       target = dap_get_target(@dap_lang)
       dap_config = @config.ext['dap'][@dap_lang]
       @dap_client = @ext.data['dap'][@dap_lang]
+      dap_session_separator
       @dap_client.add_adapter_args(target) if target != ''
       dap_setup_client_callbacks
       @dap_last_event = ''
@@ -79,13 +80,37 @@ module Mrbmacs
       @frame.view_win.sci_goto_pos(@frame.view_win.sci_get_current_pos + @current_buffer.mode.prompt.length)
     end
 
+    # The prompt stays after the session has ended: the mode line then says so, and the commands that
+    # need a session answer that there is none.
     def dap_prompt
+      dap_insert_prompt
+      dap_set_status(@dap_client.nil? ? 'ended' : @dap_last_event)
+    end
+
+    def dap_insert_prompt
       dap_switch_buffer(DAPExtension::DAP_BUFFER_NAME)
       @current_buffer.docpointer = @frame.view_win.sci_get_docpointer
       @frame.view_win.sci_del_line_left
       @frame.view_win.sci_insert_text(@frame.view_win.sci_get_length, @current_buffer.mode.prompt)
       @frame.view_win.sci_goto_pos(@frame.view_win.sci_get_length)
-      @current_buffer.additional_info = "#{@dap_lang}:#{@dap_last_event}"
+    end
+
+    # What the mode line of the *dap* buffer shows after the debugger type.
+    def dap_set_status(status)
+      @current_buffer.additional_info = "#{@dap_lang}:#{status}"
+    end
+
+    # The ended session stays in the buffer as a record, and says how to start the next one.
+    def dap_session_ended(label)
+      dap_output "#{label} start a new session with M-x dap"
+      dap_prompt
+    end
+
+    # A new session in a buffer that holds an earlier one starts with a separator line.
+    def dap_session_separator
+      return if Mrbmacs.get_buffer_from_name(@buffer_list, DAPExtension::DAP_BUFFER_NAME).nil?
+
+      dap_output "--- new session (#{@dap_lang}) ---"
     end
 
     # A request that waits for its response gives up after a while, and what it received in the
@@ -105,6 +130,7 @@ module Mrbmacs
         message = @dap_client.poll_message
       rescue EOFError
         dap_stop_adapter
+        dap_session_ended('[Adapter exited]')
         return
       end
       return if message.nil?
@@ -181,8 +207,10 @@ module Mrbmacs
 
     def dap_stop_adapter
       dap_clear_current_position
-      del_io_read_event(@dap_client.io)
-      @dap_client.stop_adapter unless @dap_client.nil?
+      return if @dap_client.nil?
+
+      del_io_read_event(@dap_client.io) unless @dap_client.io.nil?
+      @dap_client.stop_adapter
       @dap_client = nil
     end
 

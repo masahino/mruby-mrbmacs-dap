@@ -81,7 +81,7 @@ module Mrbmacs
   end
 
   class DapTestApplication < Application
-    attr_reader :outputs, :prompt_count, :stop_count, :shown_position
+    attr_reader :outputs, :prompt_count, :stop_count, :shown_position, :statuses
     attr_accessor :dap_last_event
 
     def initialize
@@ -109,6 +109,11 @@ module Mrbmacs
 
     def dap_show_current_pos(path, line)
       @shown_position = [path, line]
+    end
+
+    def dap_set_status(status)
+      @statuses = [] if @statuses.nil?
+      @statuses << status
     end
   end
 end
@@ -175,6 +180,35 @@ module Mrbmacs
     def del_io_read_event(io)
       @order << :del_io
       @deleted_io = io
+    end
+  end
+end
+
+module Mrbmacs
+  # counts the commands that would be run, to see which ones the session check lets through
+  class DapRunCommandTestApplication < DapTestApplication
+    attr_reader :help_count
+
+    def dap_help(_args = [])
+      @help_count = (@help_count || 0) + 1
+    end
+  end
+
+  # the real dap_prompt, with the insertion of the prompt replaced by a counter
+  class DapPromptTestApplication < Application
+    attr_reader :inserted_count, :statuses
+    attr_accessor :dap_last_event
+
+    def initialize
+    end
+
+    def dap_insert_prompt
+      @inserted_count = (@inserted_count || 0) + 1
+    end
+
+    def dap_set_status(status)
+      @statuses = [] if @statuses.nil?
+      @statuses << status
     end
   end
 end
