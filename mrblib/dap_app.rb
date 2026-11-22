@@ -18,6 +18,8 @@ module Mrbmacs
       @dap_client.add_adapter_args(target) if target != ''
       dap_setup_client_callbacks
       @dap_last_event = ''
+      @dap_program = nil
+      @dap_source_root = nil
       @dap_last_command = nil
       @dap_breakpoints = {}
       # dap_switch_buffer(DAPExtension::DAP_BUFFER_NAME)
@@ -162,10 +164,68 @@ module Mrbmacs
       end
     end
 
+    # lldb returns the source path as the compiler got it. Code built by mruby is compiled in the
+    # root of the mruby tree with a relative name ("src/vm.c", compile directory "."), and nothing in
+    # the binary or in the DAP response says where that root is. The root is guessed from the path of
+    # the debuggee, the user confirms it (the guess is the initial answer), and it is remembered for
+    # the session. nil: the user cancelled, so no file is opened and the next stop asks again.
+    def dap_resolve_source_path(path)
+      return path if path.nil? || path.start_with?('/') || path.start_with?('~')
+
+      unless @dap_source_root.nil?
+        resolved = dap_join_path(@dap_source_root, path)
+        return resolved if dap_file_exist?(resolved)
+      end
+      root = read_dir_name("source root of #{path}: ", dap_guess_source_root(path) || @current_buffer.directory)
+      return nil if root.nil?
+
+      @dap_source_root = root
+      dap_join_path(root, path)
+    end
+
+    # The nearest directory above the debuggee that holds the relative path, or nil.
+    def dap_guess_source_root(path)
+      return nil if @dap_program.nil?
+
+      dir = File.dirname(@dap_program)
+      loop do
+        return dir if dap_file_exist?(dap_join_path(dir, path))
+
+        parent = File.dirname(dir)
+        return nil if parent == dir
+
+        dir = parent
+      end
+    end
+
+    def dap_join_path(dir, path)
+      "#{dir.chomp('/')}/#{path}"
+    end
+
+    def dap_file_exist?(path)
+      File.exist?(path)
+    end
+
+    # The file to open for a stop, or nil. find_file makes a new empty buffer for a name that does not
+    # exist, which is wrong here: a frame without debug information has a made-up path (lldb: the
+    # module and the function, "/bin/app`func"), and a cancelled or wrong source root leaves a path
+    # that is not there.
+    def dap_source_to_open(path)
+      resolved = dap_resolve_source_path(path)
+      return nil if resolved.nil?
+      return resolved if dap_file_exist?(resolved)
+
+      dap_output "[Source] file not found: #{resolved}"
+      nil
+    end
+
     def dap_show_current_pos(path, line)
       return if path.nil?
 
       dap_clear_current_position
+      path = dap_source_to_open(path)
+      return if path.nil?
+
       split_window if @frame.edit_win_list.size == 1
       other_window
       find_file(path)

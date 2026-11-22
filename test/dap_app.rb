@@ -208,3 +208,128 @@ assert('dap_session_separator is not needed for the first session') do
 
   assert_equal [], app.outputs
 end
+
+class DapSourceBufferForTest
+  def directory
+    '/work'
+  end
+end
+
+# knows which files exist and answers the source root prompt from a list
+class DapSourceRootTestApplication < Mrbmacs::DapTestApplication
+  attr_accessor :files, :answers, :asked
+
+  def initialize
+    super
+    @files = []
+    @answers = []
+    @asked = []
+    @current_buffer = DapSourceBufferForTest.new
+  end
+
+  def dap_file_exist?(path)
+    @files.include?(path)
+  end
+
+  def read_dir_name(prompt, default_directory = nil)
+    @asked << [prompt, default_directory]
+    @answers.shift
+  end
+end
+
+def build_source_root_app(program = '/w/mruby/build/termbox/bin/app')
+  app = DapSourceRootTestApplication.new
+  app.instance_variable_set(:@dap_program, program)
+  app.files = ['/w/mruby/src/vm.c', '/w/mruby/src/class.c']
+  app
+end
+
+assert('dap_resolve_source_path leaves an absolute path alone') do
+  app = build_source_root_app
+
+  assert_equal '/abs/a.c', app.dap_resolve_source_path('/abs/a.c')
+  assert_equal [], app.asked
+end
+
+assert('dap_resolve_source_path asks with the guessed root as the initial answer') do
+  app = build_source_root_app
+  app.answers = ['/w/mruby/']
+
+  assert_equal '/w/mruby/src/vm.c', app.dap_resolve_source_path('src/vm.c')
+  assert_equal [['source root of src/vm.c: ', '/w/mruby']], app.asked
+end
+
+assert('dap_resolve_source_path remembers the root for the session') do
+  app = build_source_root_app
+  app.answers = ['/w/mruby']
+
+  app.dap_resolve_source_path('src/vm.c')
+  assert_equal '/w/mruby/src/class.c', app.dap_resolve_source_path('src/class.c')
+  assert_equal 1, app.asked.size
+end
+
+assert('dap_resolve_source_path asks again after a cancel') do
+  app = build_source_root_app
+  app.answers = [nil, '/w/mruby']
+
+  assert_nil app.dap_resolve_source_path('src/vm.c')
+  assert_equal '/w/mruby/src/vm.c', app.dap_resolve_source_path('src/vm.c')
+  assert_equal 2, app.asked.size
+end
+
+assert('dap_resolve_source_path starts from the buffer directory without a guess') do
+  app = build_source_root_app(nil)
+  app.answers = ['/w/mruby']
+
+  app.dap_resolve_source_path('src/vm.c')
+  assert_equal '/work', app.asked[0][1]
+end
+
+assert('dap_resolve_source_path asks again when the remembered root does not hold the file') do
+  app = build_source_root_app
+  app.answers = ['/w/mruby', '/w/other']
+
+  app.dap_resolve_source_path('src/vm.c')
+  resolved = app.dap_resolve_source_path('mrbgems/a.c')
+  assert_equal 2, app.asked.size
+  assert_equal '/w/other/mrbgems/a.c', resolved
+end
+
+assert('the process event keeps the path of the debuggee') do
+  app, = setup_dap_test_application
+
+  app.dap_process_event('process', { 'name' => '/w/mruby/build/termbox/bin/app', 'systemProcessId' => 7 })
+
+  assert_equal '/w/mruby/build/termbox/bin/app', app.instance_variable_get(:@dap_program)
+end
+
+assert('dap_source_to_open opens a file that exists') do
+  app = build_source_root_app
+  app.files << '/w/mruby/src/main.c'
+
+  assert_equal '/w/mruby/src/main.c', app.dap_source_to_open('/w/mruby/src/main.c')
+  assert_equal [], app.outputs
+end
+
+assert('dap_source_to_open does not open the made-up path of a frame without debug information') do
+  app = build_source_root_app
+
+  assert_nil app.dap_source_to_open('/w/mruby/build/termbox/bin/app`mrb_eqq_m')
+  assert_equal ['[Source] file not found: /w/mruby/build/termbox/bin/app`mrb_eqq_m'], app.outputs
+end
+
+assert('dap_source_to_open does not open a path the user pointed at wrongly') do
+  app = build_source_root_app
+  app.answers = ['/w/elsewhere']
+
+  assert_nil app.dap_source_to_open('src/missing.c')
+  assert_equal ['[Source] file not found: /w/elsewhere/src/missing.c'], app.outputs
+end
+
+assert('dap_source_to_open opens nothing when the source root prompt is cancelled') do
+  app = build_source_root_app
+  app.answers = [nil]
+
+  assert_nil app.dap_source_to_open('src/vm.c')
+  assert_equal [], app.outputs
+end

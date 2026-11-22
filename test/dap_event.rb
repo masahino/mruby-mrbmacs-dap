@@ -132,3 +132,38 @@ assert('the arrow of the current position stays for other events') do
 
   assert_nil app.clear_count
 end
+
+assert('stopped in a frame without source shows the frame and no position') do
+  app, client = setup_dap_test_application
+  client.stack_trace_response = {
+    'success' => true,
+    'body' => {
+      'stackFrames' => [{
+        'id' => 9,
+        'name' => 'mrb_str_size',
+        'instructionPointerReference' => '0x100003f10'
+      }]
+    }
+  }
+
+  app.dap_event_stopped('threadId' => 12)
+
+  assert_equal 9, app.instance_variable_get(:@dap_frame_id)
+  assert_nil app.shown_position
+  assert_equal ['[Stopped] 9: mrb_str_size (no source information)'], app.outputs
+end
+
+assert('stopped in a frame whose source has no path shows no position') do
+  app, client = setup_dap_test_application
+  client.stack_trace_response = {
+    'success' => true,
+    'body' => {
+      'stackFrames' => [{ 'id' => 9, 'name' => 'mrb_str_size', 'source' => { 'sourceReference' => 3 }, 'line' => 4 }]
+    }
+  }
+
+  app.dap_event_stopped('threadId' => 12)
+
+  assert_nil app.shown_position
+  assert_equal ['[Stopped] 9: mrb_str_size (no source information)'], app.outputs
+end

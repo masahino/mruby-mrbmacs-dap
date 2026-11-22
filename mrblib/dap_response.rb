@@ -10,8 +10,15 @@ module Mrbmacs
           indent = ' '
         end
         # dap_output "#{indent}frameId = #{sf['id']}: #{sf['name']} #{sf['source']['path']}:#{sf['line']}"
-        dap_output "[Stopped] #{sf['id']}: #{sf['name']} #{sf['source']['path']}:#{sf['line']}"
+        dap_output "[Stopped] #{sf['id']}: #{sf['name']} #{dap_frame_location(sf)}"
       end
+    end
+
+    def dap_frame_location(stackframe)
+      path = stackframe.dig('source', 'path')
+      return '(no source information)' if path.nil?
+
+      "#{path}:#{stackframe['line']}"
     end
 
     def dap_output_variables_response(message)
