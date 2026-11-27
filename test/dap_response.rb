@@ -40,12 +40,44 @@ assert('dap_output_variables_response displays variables') do
   assert_equal ['total = 6 (int)'], app.outputs
 end
 
-assert('dap_process_response displays failed responses') do
+assert('dap_process_response displays a failed response as one line') do
   app, = setup_dap_test_application
   message = { 'command' => 'next', 'success' => false, 'message' => 'failed' }
 
   app.dap_process_response(message)
 
-  assert_equal ['[response] fail', message], app.outputs
+  assert_equal ['[Error] next: failed'], app.outputs
   assert_equal 1, app.prompt_count
+end
+
+assert('dap_error_reason prefers body.error.format and fills its placeholders') do
+  app, = setup_dap_test_application
+  message = { 'command' => 'evaluate', 'success' => false, 'message' => 'short',
+              'body' => { 'error' => { 'id' => 1, 'format' => 'no {what} named {name} ({name})',
+                                       'variables' => { 'what' => 'variable', 'name' => 'x' } } } }
+
+  assert_equal 'no variable named x (x)', app.dap_error_reason(message)
+end
+
+assert('dap_error_reason falls back to message when there is no format') do
+  app, = setup_dap_test_application
+
+  assert_equal 'notStopped', app.dap_error_reason({ 'success' => false, 'message' => 'notStopped' })
+  assert_equal 'notStopped',
+               app.dap_error_reason({ 'success' => false, 'message' => 'notStopped',
+                                      'body' => { 'error' => { 'id' => 1, 'format' => '' } } })
+end
+
+assert('dap_error_reason says failed when the response gives no reason') do
+  app, = setup_dap_test_application
+
+  assert_equal 'failed', app.dap_error_reason({ 'success' => false })
+  assert_equal 'failed', app.dap_error_reason({ 'success' => false, 'body' => {} })
+end
+
+assert('dap_error_reason joins a reason of several lines') do
+  app, = setup_dap_test_application
+  message = { 'success' => false, 'message' => "error: bad expression\n\n1 error generated.\n" }
+
+  assert_equal 'error: bad expression 1 error generated.', app.dap_error_reason(message)
 end

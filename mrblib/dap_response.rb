@@ -53,14 +53,28 @@ module Mrbmacs
       end
     end
 
+    # Why a request failed, as one line: the text for the user (body.error.format, with its {name}
+    # placeholders filled), else the short message. The whole response is in the log
+    # (dap_process_message).
+    def dap_error_reason(message)
+      error = message.dig('body', 'error') || {}
+      text = error['format']
+      text = message['message'] if text.nil? || text.empty?
+      text = text.to_s
+      (error['variables'] || {}).each do |name, value|
+        text = text.gsub("{#{name}}") { value.to_s }
+      end
+      reason = text.split("\n").reject(&:empty?).join(' ')
+      reason.empty? ? 'failed' : reason
+    end
+
     def dap_process_response(message)
      # dap_output JSON.pretty_generate message
       if message['success']
         # dap_output '[response] success'
         dap_output_response(message)
       else
-        dap_output '[response] fail'
-        dap_output message
+        dap_output "[Error] #{message['command']}: #{dap_error_reason(message)}"
       end
       dap_prompt
     end
