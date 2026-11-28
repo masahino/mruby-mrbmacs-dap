@@ -27,6 +27,11 @@ module Mrbmacs
       'quit' => [:dap_quit, 'End the debug session (Stop)', nil],
       'exit' => [:dap_quit, 'End the debug session (Stop)', nil],
       'restart' => [:dap_restart, 'Restart the current debug session', nil],
+      'bt' => [:dap_backtrace, 'Show the call stack (bt N: the innermost N frames)', nil],
+      'backtrace' => [:dap_backtrace, 'Show the call stack (bt N: the innermost N frames)', nil],
+      'frame' => [:dap_frame, 'Select a stack frame by its number', nil],
+      'up' => [:dap_up, 'Select the caller of the selected frame', nil],
+      'down' => [:dap_down, 'Select the frame called by the selected frame', nil],
       'help' => [:dap_help, 'Show command help', nil]
     }.freeze
 

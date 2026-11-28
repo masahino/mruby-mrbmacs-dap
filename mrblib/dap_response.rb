@@ -14,6 +14,21 @@ module Mrbmacs
       end
     end
 
+    # One line of the call stack; * marks the selected frame.
+    def dap_frame_line(stackframe, index, selected)
+      "#{selected ? '*' : ' '} ##{index}  #{stackframe['name']}  #{dap_frame_location(stackframe)}"
+    end
+
+    def dap_show_frame_position(stackframe)
+      path = stackframe.dig('source', 'path')
+      if path.nil? || stackframe['line'].nil?
+        # e.g. a C function without debug information: there is no line to show, only the frame
+        dap_clear_current_position
+      else
+        dap_show_current_pos(path, stackframe['line'] - 1)
+      end
+    end
+
     def dap_frame_location(stackframe)
       path = stackframe.dig('source', 'path')
       return '(no source information)' if path.nil?

@@ -47,6 +47,7 @@ module Mrbmacs
 
     def dap_command(command)
       dap_clear_current_position
+      dap_reset_stack
       @dap_client.send_request(command, { 'threadId' => @dap_thread_id })
     end
 
@@ -72,6 +73,110 @@ module Mrbmacs
 
     def dap_finish(_args = [])
       dap_command('stepOut')
+    end
+
+    # The call stack (DAP stackTrace). DAP has no request that selects a frame: the client keeps the
+    # selected one and passes its id to scopes and evaluate. Frame ids are valid only while the
+    # debuggee stays stopped, so the stack is dropped when it runs on or stops again. next, step and
+    # finish take no frame: they act on the thread, whichever frame is selected.
+    def dap_reset_stack
+      @dap_stack = nil
+      @dap_frame_index = 0
+    end
+
+    def dap_backtrace(args = [])
+      levels = nil
+      unless args[0].nil?
+        levels = dap_frame_number(args[0])
+        if levels.nil? || levels == 0
+          dap_output 'usage: bt [N]'
+          return
+        end
+      end
+      body = dap_stack_trace(levels)
+      return if body.nil?
+
+      frames = body['stackFrames']
+      @dap_stack = frames if levels.nil?
+      # an adapter may answer with more frames than asked for
+      frames = frames[0, levels] unless levels.nil?
+      selected = @dap_frame_index || 0
+      frames.each_with_index { |frame, i| dap_output dap_frame_line(frame, i, i == selected) }
+      dap_output '(more frames follow: bt shows all)' if !levels.nil? && dap_more_frames?(body, levels)
+    end
+
+    def dap_frame(args = [])
+      number = args[0].nil? ? nil : dap_frame_number(args[0])
+      if number.nil?
+        dap_output 'usage: frame N'
+        return
+      end
+      dap_select_frame(number, "no frame ##{number}")
+    end
+
+    def dap_up(_args = [])
+      dap_select_frame((@dap_frame_index || 0) + 1, 'no outer frame')
+    end
+
+    def dap_down(_args = [])
+      dap_select_frame((@dap_frame_index || 0) - 1, 'no inner frame')
+    end
+
+    def dap_select_frame(index, out_of_range)
+      if @dap_stack.nil?
+        body = dap_stack_trace
+        return if body.nil?
+
+        @dap_stack = body['stackFrames']
+      end
+      if index < 0 || index >= @dap_stack.size
+        dap_output out_of_range
+        return
+      end
+
+      @dap_frame_index = index
+      frame = @dap_stack[index]
+      @dap_frame_id = frame['id']
+      dap_show_frame_position(frame)
+      dap_output dap_frame_line(frame, index, true)
+    end
+
+    # The body of a stackTrace response for the stopped thread (all frames without levels), or nil
+    # after saying why there is none.
+    def dap_stack_trace(levels = nil)
+      if @dap_thread_id.nil?
+        dap_output 'no stack (the debuggee has not stopped)'
+        return nil
+      end
+
+      arguments = { 'threadId' => @dap_thread_id }
+      arguments['levels'] = levels unless levels.nil?
+      body = nil
+      @dap_client.stackTrace(arguments) do |res|
+        @logger.info JSON.generate(res)
+        if res['success']
+          body = res['body']
+        else
+          dap_output "[Error] stackTrace: #{dap_error_reason(res)}"
+        end
+      end
+      if !body.nil? && body['stackFrames'].empty?
+        dap_output 'no stack'
+        return nil
+      end
+      body
+    end
+
+    def dap_more_frames?(body, levels)
+      return body['totalFrames'] > levels unless body['totalFrames'].nil?
+
+      body['stackFrames'].size >= levels
+    end
+
+    # A frame number or a count typed by the user, nil when it is not one.
+    def dap_frame_number(text)
+      number = text.to_i
+      number >= 0 && number.to_s == text ? number : nil
     end
 
     def dap_breakpoint(args = [])

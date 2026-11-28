@@ -5,19 +5,14 @@ module Mrbmacs
       # dap_output "[Stopped] reason:#{body['reason']}, ThreadId = #{body['threadId']} #{body['description']}"
       # dap_output JSON.pretty_generate body
       @dap_thread_id = body['threadId'].to_i
+      dap_reset_stack
       @dap_client.stackTrace({ 'threadId' => @dap_thread_id, 'levels' => 1 }) do |res|
         @logger.info JSON.generate(res)
 
         if res['success']
           stackframe = res['body']['stackFrames'][0]
           @dap_frame_id = stackframe['id']
-          path = stackframe.dig('source', 'path')
-          if path.nil? || stackframe['line'].nil?
-            # e.g. a C function without debug information: there is no line to show, only the frame
-            dap_clear_current_position
-          else
-            dap_show_current_pos(path, stackframe['line'] - 1)
-          end
+          dap_show_frame_position(stackframe)
           dap_output_stacktrace(res['body'])
         end
       end

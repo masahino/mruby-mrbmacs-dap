@@ -20,6 +20,8 @@ module Mrbmacs
       @dap_last_event = ''
       @dap_program = nil
       @dap_source_root = nil
+      @dap_thread_id = nil
+      dap_reset_stack
       @dap_last_command = nil
       @dap_breakpoints = {}
       # dap_switch_buffer(DAPExtension::DAP_BUFFER_NAME)

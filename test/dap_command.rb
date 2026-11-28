@@ -210,3 +210,148 @@ assert('stepping clears the arrow of the current position') do
   assert_equal 1, app.clear_count
   assert_equal [[:send_request, 'next', { 'threadId' => nil }]], client.calls
 end
+
+##
+## The call stack: bt, frame, up, down
+##
+
+def dap_stack_frames
+  [{ 'id' => 100, 'name' => 'inner', 'source' => { 'path' => '/work/inner.c' }, 'line' => 10 },
+   { 'id' => 101, 'name' => 'middle', 'source' => { 'path' => '/work/middle.c' }, 'line' => 20 },
+   { 'id' => 102, 'name' => 'outer' }]
+end
+
+def setup_dap_stack_application(body = nil)
+  app, client = setup_dap_test_application
+  body = { 'stackFrames' => dap_stack_frames, 'totalFrames' => 3 } if body.nil?
+  client.stack_trace_response = { 'success' => true, 'body' => body }
+  app.instance_variable_set(:@dap_thread_id, 7)
+  app.dap_reset_stack
+  [app, client]
+end
+
+assert('dap_backtrace shows every frame and marks the selected one') do
+  app, client = setup_dap_stack_application
+
+  app.dap_backtrace([])
+
+  assert_equal [[:stackTrace, { 'threadId' => 7 }]], client.calls
+  assert_equal ['* #0  inner  /work/inner.c:10',
+                '  #1  middle  /work/middle.c:20',
+                '  #2  outer  (no source information)'], app.outputs
+end
+
+assert('dap_backtrace N asks for N frames, cuts a longer answer and says that more follow') do
+  app, client = setup_dap_stack_application
+
+  app.dap_backtrace(['2'])
+
+  assert_equal [[:stackTrace, { 'threadId' => 7, 'levels' => 2 }]], client.calls
+  assert_equal ['* #0  inner  /work/inner.c:10',
+                '  #1  middle  /work/middle.c:20',
+                '(more frames follow: bt shows all)'], app.outputs
+end
+
+assert('dap_backtrace N says nothing more when the stack is not longer') do
+  app, = setup_dap_stack_application
+
+  app.dap_backtrace(['3'])
+
+  assert_equal 3, app.outputs.size
+end
+
+assert('dap_backtrace rejects a count that is not a positive number') do
+  app, client = setup_dap_stack_application
+
+  app.dap_backtrace(['0'])
+  app.dap_backtrace(['x'])
+  app.dap_backtrace(['-1'])
+
+  assert_equal ['usage: bt [N]', 'usage: bt [N]', 'usage: bt [N]'], app.outputs
+  assert_equal [], client.calls
+end
+
+assert('dap_backtrace says so before the debuggee has stopped') do
+  app, client = setup_dap_test_application
+
+  app.dap_backtrace([])
+
+  assert_equal ['no stack (the debuggee has not stopped)'], app.outputs
+  assert_equal [], client.calls
+end
+
+assert('dap_backtrace shows a failed response as one line') do
+  app, client = setup_dap_stack_application
+  client.stack_trace_response = { 'success' => false, 'message' => 'notStopped' }
+
+  app.dap_backtrace([])
+
+  assert_equal ['[Error] stackTrace: notStopped'], app.outputs
+end
+
+assert('dap_frame selects a frame: its id is used from then on and its position is shown') do
+  app, = setup_dap_stack_application
+
+  app.dap_frame(['1'])
+
+  assert_equal 101, app.instance_variable_get(:@dap_frame_id)
+  assert_equal ['/work/middle.c', 19], app.shown_position
+  assert_equal ['* #1  middle  /work/middle.c:20'], app.outputs
+end
+
+assert('dap_up and dap_down move one frame and stop at the ends, reading the stack once') do
+  app, client = setup_dap_stack_application
+
+  app.dap_down([])
+  app.dap_up([])
+  app.dap_up([])
+  app.dap_up([])
+  app.dap_down([])
+
+  assert_equal ['no inner frame',
+                '* #1  middle  /work/middle.c:20',
+                '* #2  outer  (no source information)',
+                'no outer frame',
+                '* #1  middle  /work/middle.c:20'], app.outputs
+  assert_equal 101, app.instance_variable_get(:@dap_frame_id)
+  assert_equal 1, client.calls.size
+end
+
+assert('dap_frame rejects a missing or wrong number') do
+  app, = setup_dap_stack_application
+
+  app.dap_frame([])
+  app.dap_frame(['a'])
+  app.dap_frame(['9'])
+
+  assert_equal ['usage: frame N', 'usage: frame N', 'no frame #9'], app.outputs
+end
+
+assert('dap_backtrace marks the frame selected by dap_frame') do
+  app, = setup_dap_stack_application
+  app.dap_frame(['2'])
+
+  app.dap_backtrace([])
+
+  assert_equal '  #0  inner  /work/inner.c:10', app.outputs[1]
+  assert_equal '* #2  outer  (no source information)', app.outputs[3]
+end
+
+assert('running on drops the selected frame and the stack') do
+  app, = setup_dap_stack_application
+  app.dap_frame(['2'])
+
+  app.dap_reset_stack
+
+  assert_nil app.instance_variable_get(:@dap_stack)
+  assert_equal 0, app.instance_variable_get(:@dap_frame_index)
+end
+
+assert('the new commands keep the abbreviations of the old ones') do
+  assert_equal 'finish', Mrbmacs::DapMode.command_name('f')
+  assert_equal 'break', Mrbmacs::DapMode.command_name('b')
+  assert_equal 'delete', Mrbmacs::DapMode.command_name('d')
+  assert_equal 'step', Mrbmacs::DapMode.command_name('s')
+  assert_equal 'bt', Mrbmacs::DapMode.command_name('bt')
+  assert_equal 'up', Mrbmacs::DapMode.command_name('u')
+end
