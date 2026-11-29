@@ -225,7 +225,11 @@ module Mrbmacs
       return if args == [] || @dap_frame_id.nil?
 
       @dap_client.scopes({ 'frameId' => @dap_frame_id }) do |scopes_res|
-        break if scopes_res['success'] == false
+        if scopes_res['success'] == false
+          # e.g. a frame that has no variables
+          dap_output "[Error] scopes: #{dap_error_reason(scopes_res)}"
+          break
+        end
 
         scopes_res['body']['scopes'].each do |scope|
           @dap_client.variables({ 'variablesReference' => scope['variablesReference'] }) do |vars_res|

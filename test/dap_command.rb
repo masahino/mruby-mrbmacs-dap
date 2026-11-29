@@ -355,3 +355,15 @@ assert('the new commands keep the abbreviations of the old ones') do
   assert_equal 'bt', Mrbmacs::DapMode.command_name('bt')
   assert_equal 'up', Mrbmacs::DapMode.command_name('u')
 end
+
+assert('dap_p says why the selected frame has no variables') do
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 524286)
+  def client.scopes(_arguments)
+    yield({ 'success' => false, 'message' => 'variables of caller frames are not available yet' })
+  end
+
+  app.dap_p(['x'])
+
+  assert_equal ['[Error] scopes: variables of caller frames are not available yet'], app.outputs
+end
