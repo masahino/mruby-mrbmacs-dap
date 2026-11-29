@@ -82,6 +82,7 @@ module Mrbmacs
     def dap_reset_stack
       @dap_stack = nil
       @dap_frame_index = 0
+      @dap_variable_names = nil
     end
 
     def dap_backtrace(args = [])
@@ -219,6 +220,38 @@ module Mrbmacs
       return if args == []
 
       @dap_client.variables({ 'variablesReference' => args[0].to_i })
+    end
+
+    # The names p can show in the selected frame, for completion. They are read once per frame and
+    # kept until the debuggee runs on (the proxy asks the debuggee once for each mruby variable).
+    def dap_variable_names
+      return [] if @dap_client.nil? || @dap_frame_id.nil?
+
+      @dap_variable_names ||= {}
+      # a failure (nil) is not kept
+      @dap_variable_names[@dap_frame_id] ||= dap_read_variable_names(@dap_frame_id)
+      @dap_variable_names[@dap_frame_id] || []
+    end
+
+    # nil when the frame has no variables. Nothing is printed: the buffer holds the line being typed.
+    def dap_read_variable_names(frame_id)
+      names = nil
+      @dap_client.scopes({ 'frameId' => frame_id }) do |scopes_res|
+        next if scopes_res['success'] == false
+
+        names = []
+        scopes_res['body']['scopes'].each do |scope|
+          # register groups ('General Purpose Registers') are not names to give to p
+          next if scope['presentationHint'] == 'registers'
+
+          @dap_client.variables({ 'variablesReference' => scope['variablesReference'] }) do |vars_res|
+            next if vars_res['success'] == false
+
+            vars_res['body']['variables'].each { |var| names << var['name'] }
+          end
+        end
+      end
+      names.nil? ? nil : names.uniq.sort
     end
 
     def dap_p(args = [])

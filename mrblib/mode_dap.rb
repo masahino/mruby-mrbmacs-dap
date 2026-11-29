@@ -125,7 +125,12 @@ module Mrbmacs
         candidates = DapMode::DAP_COMMAND_MAP.keys.filter { |c| c.start_with? lines[0] }.join(separator)
       when 2, 3
         input_length = lines[-1].length
-        candidates = DapMode.candidates_arg(lines)
+        candidates = if lines.size == 2 && lines[0] == 'p'
+                       # '?' separates a name from an icon number in an autocomplete list ($?)
+                       dap_variable_names.filter { |name| name.start_with?(lines[1]) && !name.include?('?') }
+                     else
+                       DapMode.candidates_arg(lines)
+                     end
         candidates = candidates.join(separator) unless candidates.nil?
       end
       @frame.view_win.sci_autoc_show(input_length, candidates) unless candidates.nil? || candidates.empty?

@@ -367,3 +367,105 @@ assert('dap_p says why the selected frame has no variables') do
 
   assert_equal ['[Error] scopes: variables of caller frames are not available yet'], app.outputs
 end
+
+# the frame, the current buffer and the mode that dap_completion uses
+class DapCompletionFrameForTest
+  attr_reader :shown
+
+  def initialize(line)
+    @line = line
+  end
+
+  def view_win
+    self
+  end
+
+  def mode
+    self
+  end
+
+  def prompt
+    '(dap) '
+  end
+
+  def sci_get_curline
+    [@line, @line.length]
+  end
+
+  def sci_autoc_get_separator
+    9
+  end
+
+  def sci_autoc_show(length, list)
+    @shown = [length, list]
+  end
+end
+
+def setup_dap_variable_application
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 524287)
+  def client.scopes(arguments)
+    @calls << [:scopes, arguments]
+    yield({ 'success' => true,
+            'body' => { 'scopes' => [{ 'variablesReference' => 1 },
+                                     { 'variablesReference' => 2 },
+                                     { 'variablesReference' => 3, 'presentationHint' => 'registers' }] } })
+  end
+
+  def client.variables(arguments)
+    names = [%w[line app], ['@sci', 'app', '$?'], ['General Purpose Registers']][arguments['variablesReference'] - 1]
+    yield({ 'success' => true, 'body' => { 'variables' => names.map { |name| { 'name' => name } } } })
+  end
+  [app, client]
+end
+
+def dap_complete(app, line)
+  frame = DapCompletionFrameForTest.new(line)
+  app.instance_variable_set(:@frame, frame)
+  app.instance_variable_set(:@current_buffer, frame)
+  app.dap_completion
+  frame.shown
+end
+
+assert('dap_completion offers the variable names for p, sorted, without the registers and $?') do
+  app, = setup_dap_variable_application
+
+  assert_equal [0, "@sci\tapp\tline"], dap_complete(app, '(dap) p ')
+  assert_equal [1, 'app'], dap_complete(app, '(dap) p a')
+  assert_nil dap_complete(app, '(dap) p x')
+end
+
+assert('the variable names are read once for a frame until the debuggee runs on') do
+  app, client = setup_dap_variable_application
+  reads = -> { client.calls.select { |call| call[0] == :scopes }.size }
+
+  app.dap_variable_names
+  app.dap_variable_names
+  assert_equal 1, reads.call
+
+  app.instance_variable_set(:@dap_frame_id, 524288)
+  app.dap_variable_names
+  assert_equal 2, reads.call
+
+  app.dap_reset_stack
+  app.dap_variable_names
+  assert_equal 3, reads.call
+end
+
+assert('dap_variable_names is empty and silent for a frame without variables') do
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 524286)
+  def client.scopes(_arguments)
+    yield({ 'success' => false, 'message' => 'variables of caller frames are not available yet' })
+  end
+
+  assert_equal [], app.dap_variable_names
+  assert_equal [], app.outputs
+end
+
+assert('dap_variable_names is empty before the first stop') do
+  app, client = setup_dap_test_application
+
+  assert_equal [], app.dap_variable_names
+  assert_equal [], client.calls
+end
