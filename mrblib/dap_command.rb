@@ -185,8 +185,7 @@ module Mrbmacs
 
       bp_str = args[0]
       if bp_str.index(':').nil?
-        bp = DAP::Type::FunctionBreakpoint.new(bp_str)
-        @dap_client.setFunctionBreakpoints({ 'breakpoints' => [bp] })
+        @dap_client.add_function_breakpoint(bp_str)
       else
         source = DAP::Type::Source.new(bp_str.split(':')[0])
         line = bp_str.split(':')[1].to_i
@@ -201,7 +200,7 @@ module Mrbmacs
         win.sci.sci_marker_delete_all(Mrbmacs::MARKERN_BREAKPOINT)
       end
       @frame.refresh_all
-      @dap_client.setFunctionBreakpoints({ 'breakpoints' => [] })
+      @dap_client.delete_all_function_breakpoints
       @dap_client.delete_all_source_breakpoints
     end
 

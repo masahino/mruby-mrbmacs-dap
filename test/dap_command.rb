@@ -82,6 +82,31 @@ assert('dap_run reports an unsupported configurationDone request') do
   assert_equal ['configurationDone Request not supported'], app.outputs
 end
 
+assert('dap_breakpoint adds a function breakpoint to those the client keeps') do
+  app, client = setup_dap_test_application
+
+  app.dap_breakpoint(['foo'])
+  app.dap_breakpoint(['bar'])
+
+  assert_equal [[:add_function_breakpoint, 'foo'], [:add_function_breakpoint, 'bar']], client.calls
+end
+
+# a frame whose edit windows record the deletion of the breakpoint markers
+class DapBreakpointFrameForTest < DapMarkerFrameForTest
+  def refresh_all; end
+end
+
+assert('dap_delete_breakpoint deletes the function and source breakpoints the client keeps') do
+  app, client = setup_dap_test_application
+  window = DapMarkerWindowForTest.new
+  app.instance_variable_set(:@frame, DapBreakpointFrameForTest.new(window))
+
+  app.dap_delete_breakpoint
+
+  assert_equal [[:delete_all_function_breakpoints], [:delete_all_source_breakpoints]], client.calls
+  assert_equal [Mrbmacs::MARKERN_BREAKPOINT], window.deleted_markers
+end
+
 assert('dap_disconnect sends a plain disconnect and ends the session') do
   app, client = setup_dap_test_application
 

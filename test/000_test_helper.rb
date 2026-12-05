@@ -61,6 +61,18 @@ module Mrbmacs
       @calls << [:initialized]
     end
 
+    def add_function_breakpoint(name)
+      @calls << [:add_function_breakpoint, name]
+    end
+
+    def delete_all_function_breakpoints
+      @calls << [:delete_all_function_breakpoints]
+    end
+
+    def delete_all_source_breakpoints
+      @calls << [:delete_all_source_breakpoints]
+    end
+
     def update_adapter_capabilities(capabilities)
       @calls << [:update_adapter_capabilities, capabilities]
       @adapter_capabilities.merge!(capabilities)
