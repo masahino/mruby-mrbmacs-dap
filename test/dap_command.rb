@@ -393,6 +393,61 @@ assert('dap_p says why the selected frame has no variables') do
   assert_equal ['[Error] scopes: variables of caller frames are not available yet'], app.outputs
 end
 
+# a client whose frame has two scopes; the second one answers with vars2_res
+def setup_dap_p_test_application(vars2_res)
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 7)
+  client.instance_variable_set(:@vars2_res, vars2_res)
+  def client.scopes(_arguments)
+    yield({ 'success' => true,
+            'body' => { 'scopes' => [{ 'name' => 'Locals', 'variablesReference' => 1 },
+                                     { 'name' => 'Globals', 'variablesReference' => 2 }] } })
+  end
+
+  def client.variables(arguments)
+    if arguments['variablesReference'] == 1
+      yield({ 'success' => true, 'body' => { 'variables' => [{ 'name' => 'x', 'value' => '1' }] } })
+    else
+      yield @vars2_res
+    end
+  end
+  app
+end
+
+assert('dap_p prints the variable it finds') do
+  app = setup_dap_p_test_application({ 'success' => true, 'body' => { 'variables' => [] } })
+
+  app.dap_p(['x'])
+
+  assert_equal ['x : 1'], app.outputs
+end
+
+assert('dap_p says that the selected frame has no such variable') do
+  app = setup_dap_p_test_application({ 'success' => true,
+                                       'body' => { 'variables' => [{ 'name' => 'y', 'value' => '2' }] } })
+
+  app.dap_p(['nosuch'])
+
+  assert_equal ["[Error] p: no variable 'nosuch' in the selected frame"], app.outputs
+end
+
+assert('dap_p says why a scope could not be read, and not that the variable is missing') do
+  app = setup_dap_p_test_application({ 'success' => false, 'message' => 'timeout' })
+
+  app.dap_p(['nosuch'])
+
+  assert_equal ['[Error] variables: timeout'], app.outputs
+end
+
+assert('dap_p says that no frame is selected') do
+  app, client = setup_dap_test_application
+
+  app.dap_p(['x'])
+
+  assert_equal ['[Error] p: no frame selected'], app.outputs
+  assert_equal [], client.calls
+end
+
 # the frame, the current buffer and the mode that dap_completion uses
 class DapCompletionFrameForTest
   attr_reader :shown

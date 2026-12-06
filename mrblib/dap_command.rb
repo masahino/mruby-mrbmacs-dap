@@ -254,27 +254,43 @@ module Mrbmacs
     end
 
     def dap_p(args = [])
-      return if args == [] || @dap_frame_id.nil?
+      return if args == []
 
+      if @dap_frame_id.nil?
+        dap_output '[Error] p: no frame selected'
+        return
+      end
+
+      name = args[0]
+      found = false
+      searched = false # every scope of the frame was looked at
       @dap_client.scopes({ 'frameId' => @dap_frame_id }) do |scopes_res|
         if scopes_res['success'] == false
           # e.g. a frame that has no variables
           dap_output "[Error] scopes: #{dap_error_reason(scopes_res)}"
-          break
+          next
         end
 
+        searched = true
         scopes_res['body']['scopes'].each do |scope|
           @dap_client.variables({ 'variablesReference' => scope['variablesReference'] }) do |vars_res|
-            break if vars_res['sucess'] == false
+            if vars_res['success'] == false
+              dap_output "[Error] variables: #{dap_error_reason(vars_res)}"
+              searched = false
+              next
+            end
 
             vars_res['body']['variables'].each do |var|
-              if var['name'] == args[0]
-                dap_output "#{args[0]} : #{var['value']}"
-              end
+              next unless var['name'] == name
+
+              found = true
+              dap_output "#{name} : #{var['value']}"
             end
           end
         end
       end
+      # not said when a scope could not be read: the variable may be there
+      dap_output "[Error] p: no variable '#{name}' in the selected frame" if searched && !found
     end
 
     def dap_show(args = [])
