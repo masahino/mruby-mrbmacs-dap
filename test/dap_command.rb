@@ -406,7 +406,9 @@ def setup_dap_p_test_application(vars2_res)
 
   def client.variables(arguments)
     if arguments['variablesReference'] == 1
-      yield({ 'success' => true, 'body' => { 'variables' => [{ 'name' => 'x', 'value' => '1' }] } })
+      yield({ 'success' => true,
+              'body' => { 'variables' => [{ 'name' => 'x', 'value' => '1', 'type' => 'int' },
+                                          { 'name' => 'untyped', 'value' => '3' }] } })
     else
       yield @vars2_res
     end
@@ -414,12 +416,20 @@ def setup_dap_p_test_application(vars2_res)
   app
 end
 
-assert('dap_p prints the variable it finds') do
+assert('dap_p prints the value and the type of the variable it finds') do
   app = setup_dap_p_test_application({ 'success' => true, 'body' => { 'variables' => [] } })
 
   app.dap_p(['x'])
 
-  assert_equal ['x : 1'], app.outputs
+  assert_equal ['x = 1 (int)'], app.outputs
+end
+
+assert('dap_p prints only the value when the adapter gives no type') do
+  app = setup_dap_p_test_application({ 'success' => true, 'body' => { 'variables' => [] } })
+
+  app.dap_p(['untyped'])
+
+  assert_equal ['untyped = 3'], app.outputs
 end
 
 assert('dap_p says that the selected frame has no such variable') do

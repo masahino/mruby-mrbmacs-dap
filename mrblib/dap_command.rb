@@ -284,7 +284,8 @@ module Mrbmacs
               next unless var['name'] == name
 
               found = true
-              dap_output "#{name} : #{var['value']}"
+              type = var['type'].nil? ? '' : " (#{var['type']})" # DAP leaves the type optional
+              dap_output "#{name} = #{var['value']}#{type}"
             end
           end
         end
