@@ -284,14 +284,51 @@ module Mrbmacs
               next unless var['name'] == name
 
               found = true
-              type = var['type'].nil? ? '' : " (#{var['type']})" # DAP leaves the type optional
-              dap_output "#{name} = #{var['value']}#{type}"
+              dap_output dap_variable_text(var)
             end
           end
         end
       end
       # not said when a scope could not be read: the variable may be there
       dap_output "[Error] p: no variable '#{name}' in the selected frame" if searched && !found
+    end
+
+    # Prints every local variable of the selected frame.
+    def dap_locals(_args = [])
+      if @dap_frame_id.nil?
+        dap_output '[Error] locals: no frame selected'
+        return
+      end
+
+      @dap_client.scopes({ 'frameId' => @dap_frame_id }) do |scopes_res|
+        if scopes_res['success'] == false
+          # e.g. a frame that has no variables
+          dap_output "[Error] scopes: #{dap_error_reason(scopes_res)}"
+          next
+        end
+
+        scope = scopes_res['body']['scopes'].find { |s| s['presentationHint'] == 'locals' }
+        if scope.nil?
+          dap_output 'no local variables'
+          next
+        end
+
+        @dap_client.variables({ 'variablesReference' => scope['variablesReference'] }) do |vars_res|
+          if vars_res['success'] == false
+            dap_output "[Error] variables: #{dap_error_reason(vars_res)}"
+            next
+          end
+
+          vars = vars_res['body']['variables']
+          dap_output 'no local variables' if vars.empty?
+          vars.each { |var| dap_output dap_variable_text(var) }
+        end
+      end
+    end
+
+    def dap_variable_text(var)
+      type = var['type'].nil? ? '' : " (#{var['type']})" # DAP leaves the type optional
+      "#{var['name']} = #{var['value']}#{type}"
     end
 
     def dap_show(args = [])

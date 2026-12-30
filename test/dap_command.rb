@@ -458,6 +458,96 @@ assert('dap_p says that no frame is selected') do
   assert_equal [], client.calls
 end
 
+# a client whose frame has a scope of locals (answered with locals_res) between two other scopes
+def setup_dap_locals_test_application(locals_res)
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 7)
+  client.instance_variable_set(:@locals_res, locals_res)
+  def client.scopes(_arguments)
+    yield({ 'success' => true,
+            'body' => { 'scopes' => [{ 'name' => 'Globals', 'variablesReference' => 1 },
+                                     { 'name' => 'Locals', 'presentationHint' => 'locals',
+                                       'variablesReference' => 2 },
+                                     { 'name' => 'Registers', 'presentationHint' => 'registers',
+                                       'variablesReference' => 3 }] } })
+  end
+
+  def client.variables(arguments)
+    if arguments['variablesReference'] == 2
+      yield @locals_res
+    else
+      yield({ 'success' => true, 'body' => { 'variables' => [{ 'name' => 'other', 'value' => '9' }] } })
+    end
+  end
+  app
+end
+
+assert('dap_locals prints the local variables only') do
+  app = setup_dap_locals_test_application({ 'success' => true,
+                                            'body' => { 'variables' => [
+                                              { 'name' => 'count', 'value' => '3', 'type' => 'Integer' },
+                                              { 'name' => 'untyped', 'value' => '4' }
+                                            ] } })
+
+  app.dap_locals
+
+  assert_equal ['count = 3 (Integer)', 'untyped = 4'], app.outputs
+end
+
+assert('dap_locals says that there are no local variables') do
+  app = setup_dap_locals_test_application({ 'success' => true, 'body' => { 'variables' => [] } })
+
+  app.dap_locals
+
+  assert_equal ['no local variables'], app.outputs
+end
+
+assert('dap_locals says that there are no local variables when the frame has no scope of locals') do
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 7)
+  def client.scopes(_arguments)
+    yield({ 'success' => true, 'body' => { 'scopes' => [] } })
+  end
+
+  app.dap_locals
+
+  assert_equal ['no local variables'], app.outputs
+end
+
+assert('dap_locals says why the variables could not be read') do
+  app = setup_dap_locals_test_application({ 'success' => false, 'message' => 'timeout' })
+
+  app.dap_locals
+
+  assert_equal ['[Error] variables: timeout'], app.outputs
+end
+
+assert('dap_locals says why the selected frame has no variables') do
+  app, client = setup_dap_test_application
+  app.instance_variable_set(:@dap_frame_id, 524286)
+  def client.scopes(_arguments)
+    yield({ 'success' => false, 'message' => 'variables of caller frames are not available yet' })
+  end
+
+  app.dap_locals
+
+  assert_equal ['[Error] scopes: variables of caller frames are not available yet'], app.outputs
+end
+
+assert('dap_locals says that no frame is selected') do
+  app, client = setup_dap_test_application
+
+  app.dap_locals
+
+  assert_equal ['[Error] locals: no frame selected'], app.outputs
+  assert_equal [], client.calls
+end
+
+assert('l still stands for launch and lo for locals') do
+  assert_equal 'launch', Mrbmacs::DapMode.command_name('l')
+  assert_equal 'locals', Mrbmacs::DapMode.command_name('lo')
+end
+
 # the frame, the current buffer and the mode that dap_completion uses
 class DapCompletionFrameForTest
   attr_reader :shown

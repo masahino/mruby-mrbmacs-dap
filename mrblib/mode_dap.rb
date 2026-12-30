@@ -15,6 +15,7 @@ module Mrbmacs
       'finish' => [:dap_finish, 'Step out', nil],
       'run' => [:dap_run, 'Complete configuration and run', nil],
       'p' => [:dap_p, 'Print a variable', nil],
+      'locals' => [:dap_locals, 'Print the local variables of the selected frame', nil],
       'configurationDone' => [:dap_run, 'Complete configuration and run', nil],
       'scopes' => [:dap_scopes, 'Show scopes', nil],
       'variables' => [:dap_variables, 'Show variables by reference', nil],

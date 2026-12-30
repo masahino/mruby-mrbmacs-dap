@@ -66,6 +66,7 @@ The DAP buffer accepts commands including:
 - `bt` (or `backtrace`; `bt N` shows the innermost N frames), `frame N`, `up`,
   and `down`: show the call stack and select a frame. `p` looks at the selected
   frame; `step`, `next`, and `finish` do not depend on the selection
+- `locals`: print the local variables of the selected frame
 - `scopes`, `variables`, `evaluate`, and `p`
 - `restart`
 - `terminate`
