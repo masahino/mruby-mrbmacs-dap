@@ -49,9 +49,16 @@ module Mrbmacs
       bps = message['body']['breakpoints']
       bps.each do |bp|
         if bp.key?('id') && bp.key?('source') && bp.key?('line')
-          dap_output("[Breakpoints] #{bp['id']}: #{bp['source']['path']}:#{bp['line']}")
+          dap_output("[Breakpoints] #{bp['id']}: #{bp['source']['path']}:#{bp['line']}#{dap_pending_text(bp)}")
         end
       end
+    end
+
+    # What to add for a breakpoint the adapter could not set (yet).
+    def dap_pending_text(breakpoint)
+      return '' unless breakpoint['verified'] == false
+
+      " (pending: #{breakpoint['message'] || 'no matching code found yet'})"
     end
 
     def dap_output_response(message)

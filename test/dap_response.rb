@@ -27,6 +27,27 @@ assert('dap_output_response displays setBreakpoints locations') do
   assert_equal ['[Breakpoints] 1: /tmp/test.c:9'], app.outputs
 end
 
+assert('dap_output_response tells which breakpoints the adapter could not set') do
+  app = Mrbmacs::DapResponseTestApplication.new
+  source = { 'path' => '/tmp/test.c' }
+  message = {
+    'command' => 'setBreakpoints',
+    'body' => {
+      'breakpoints' => [
+        { 'id' => 1, 'source' => source, 'line' => 9, 'verified' => true },
+        { 'id' => 2, 'source' => source, 'line' => 10, 'verified' => false },
+        { 'id' => 3, 'source' => source, 'line' => 11, 'verified' => false, 'message' => 'not in the program' }
+      ]
+    }
+  }
+
+  app.dap_output_response(message)
+
+  assert_equal ['[Breakpoints] 1: /tmp/test.c:9',
+                '[Breakpoints] 2: /tmp/test.c:10 (pending: no matching code found yet)',
+                '[Breakpoints] 3: /tmp/test.c:11 (pending: not in the program)'], app.outputs
+end
+
 assert('dap_output_variables_response displays variables') do
   app, = setup_dap_test_application
   message = {
